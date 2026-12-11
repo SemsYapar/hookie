@@ -40,9 +40,9 @@ class Disassembler:
 
     @staticmethod
     def _stops_after(ins) -> bool:
-        """Koşulsuz jmp'in fall-through'u yoktur; ötesindeki baytlar veri,
-        padding, jump-table ya da komşu fonksiyon olabilir. Buraya kadar olan
-        komutu dahil et, ama asla ötesini disassemble etme."""
+        """An unconditional jmp has no fall-through; the bytes past it may be
+        data, padding, a jump table, or a neighbouring function. Include the
+        instruction up to here, but never disassemble beyond it."""
         return ins.mnemonic == "jmp"
 
     def available_prologue_size(self, address: int, limit: int = 14) -> int:

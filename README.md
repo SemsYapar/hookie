@@ -43,7 +43,7 @@ from hookie import resolve, mem
 addr = resolve.export("user32.dll", "MessageBoxW")   # exported symbol by name
 base = resolve.module_base("game.exe")               # module base; + offset to reach internals
 addr = resolve.scan("48 8B 05 ?? ?? ?? ?? 48 85 C0", "game.exe")  # a function with no name
-addr = resolve.rip_target(addr)                      # follow a call/reference to the real function
+addr = resolve.rip_target(addr)                      # a direct call/jmp rel32 target, or the address a [rip+disp] operand points at
 
 data = mem.read_bytes(addr, 16)                      # read
 mem.write_bytes(addr, b"\x90\x90", protect=True)     # write (flips page protection for code)
@@ -58,7 +58,7 @@ each docstring says exactly what runs underneath:
 | `resolve.export` | GetProcAddress / dlsym | one call, both OSes |
 | `resolve.modules` | Toolhelp / `/proc/self/maps` | one call, both OSes |
 | `resolve.scan` | — (no ctypes equivalent) | AOB search with wildcards |
-| `resolve.rip_target` | — (needs disassembly) | resolves a reference to its target |
+| `resolve.rip_target` | — (needs disassembly) | the target of a direct rel32 `call`/`jmp`, or the address a RIP-relative `[rip+disp]` operand points at (for an indirect `call [rip+disp]` that is the pointer slot, so dereference once more for the callee) |
 | `mem.read_bytes` / `read_ptr` | `ctypes.string_at` / `from_address` | `protect=True` checks/ensures access so a bad address raises, not crashes |
 | `mem.write_bytes` | `ctypes.memmove` (+ protect flip) | `protect=True` makes a read-only code page writable, then restores |
 | `mem.read_chain` | repeated `read_ptr` | one call for a pointer path |
