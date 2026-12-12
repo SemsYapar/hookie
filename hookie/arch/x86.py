@@ -13,7 +13,7 @@ class x86Arch:
 
     @staticmethod
     def make_rel32(source_addr: int, instruction_size: int, target_addr: int) -> bytes:
-        """x86'da rel32 tüm 32-bit address space'i modulo 2^32 kapsar."""
+        """On x86 a rel32 covers the whole 32-bit address space, modulo 2^32."""
         d = x86Arch._u32(target_addr - (source_addr + instruction_size))
         return struct.pack("<I", d)
 

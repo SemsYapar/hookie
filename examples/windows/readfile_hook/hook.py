@@ -37,10 +37,20 @@ if __name__ == "__main__":
     with open(target_file, "w") as f:
         f.write("this is a non hooked text.")
 
+    # Read once without the hook to show the real contents.
     with open(target_file, "r") as f:
-        data = f.read()
-        print("test.txt data original: "+data)
-        hook.enable()
-        data = f.read()
-        print("test.txt data hooked: "+data)
+        print("test.txt data original: " + f.read())
+
+    # Open unbuffered binary so each read() issues exactly one ReadFile syscall;
+    # a buffered text read would drain the whole file in a single syscall and the
+    # "every later read reports EOF" behaviour would never be observable.
+    hook.enable()
+    try:
+        with open(target_file, "rb", buffering=0) as f:
+            first = f.read(64)
+            print("test.txt data hooked (first read): " + first.decode("latin-1"))
+            second = f.read(64)
+            print("test.txt data hooked (second read, simulated EOF): "
+                  + repr(second))
+    finally:
         hook.disable()

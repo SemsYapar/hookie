@@ -11,7 +11,7 @@ Every helper takes one ``protect`` flag with a single, consistent meaning:
   operation runs, and the original protection is restored. If the page cannot be
   made to permit the operation (e.g. an unmapped address), an error is raised; if
   the restore fails afterwards, that error is raised too. For writes to code the
-  instruction cache is flushed when a change was made.
+  instruction cache is flushed (whether or not a protection flip was needed).
 * ``protect=False`` — do the raw operation with no protection check or change
   (fastest; use it only when you already know the page permits it, e.g. a
   caller-provided buffer inside a hot detour). A wrong address may fault the
@@ -87,13 +87,18 @@ def write_bytes(address: int, data: bytes, *, protect: bool = True) -> None:
         ctypes.memmove(address, buf, n)
         return
     if _permits(address, n, write=True):
+        # Page is already writable (e.g. an RWX code page): no protection flip
+        # is needed, but the write may still land on executable code, so the
+        # instruction cache must be flushed here too — not only on the
+        # protection-flip path below. Skipping it left stale instructions
+        # observable after writing a page that happened to be writable already.
         ctypes.memmove(address, buf, n)
-        return
-    old = MemoryManager.make_rwx(address, n)
-    try:
-        ctypes.memmove(address, buf, n)
-    finally:
-        MemoryManager.restore_protection(address, n, old)
+    else:
+        old = MemoryManager.make_rwx(address, n)
+        try:
+            ctypes.memmove(address, buf, n)
+        finally:
+            MemoryManager.restore_protection(address, n, old)
     MemoryManager.flush_instruction_cache(address, n)
 
 

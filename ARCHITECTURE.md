@@ -101,13 +101,17 @@ Hookie addresses these as follows:
   the group at once is faster and strictly safer: because threads never run free
   between two prologue writes, a half-installed set of hooks cannot be observed.
 - **Linux.** There is no safe in-process thread-suspend primitive (`SIGSTOP` is
-  process-wide and asynchronous), so suspension is not yet implemented. The entry
-  race is still closed by writing the `rel32` patch as a single naturally-aligned
-  8-byte store, which x86/x64 guarantee is atomic — a thread sees either the
-  whole old prologue or the whole new jump, never a mix. The in-progress race is
-  **not** covered on Linux, so hooks should be installed at a quiescent moment
-  (typically at startup, before worker threads call the target). A signal-based
-  quiesce is the planned Linux backend.
+  process-wide and asynchronous), so suspension is not yet implemented. On
+  **x64** the entry race is still closed by writing the `rel32` patch as a
+  single naturally-aligned 8-byte store, which the architecture guarantees is
+  atomic — a thread sees either the whole old prologue or the whole new jump,
+  never a mix. On **x86** that 8-byte window cannot be written by a single
+  instruction through ctypes, so the store is not guaranteed atomic and the
+  entry race is not reliably closed there either. The in-progress race is **not**
+  covered on Linux on any bitness, so hooks should be installed at a quiescent
+  moment (typically at startup, before worker threads call the target) — and on
+  32-bit that advice also covers the entry race. A signal-based quiesce is the
+  planned Linux backend.
 
 ---
 

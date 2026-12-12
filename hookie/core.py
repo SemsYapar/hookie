@@ -89,13 +89,17 @@ class Hook:
         - On Windows, enable()/disable() already run under modify_threads_batch,
           which suspends every other thread, so the write never races a live
           execution.
-        - On every platform, when the critical jmp fits one 8-aligned window the
-          first qword (carrying that jmp) is stored atomically. This closes
-          Scenario A on Linux too, where thread suspension is not yet available —
-          a thread entering at the first byte sees either the whole old prologue
-          or the whole new jmp. Trailing padding past the jmp (unreachable once
-          the jmp is taken) goes via memmove. The 14-byte absolute jmp does not
-          fit the window, so it falls back to a plain memmove.
+        - When the critical jmp fits one 8-aligned window the first qword
+          (carrying that jmp) is stored through write_qword_atomic. On 64-bit
+          that store is atomic, so it closes Scenario A on Linux too, where
+          thread suspension is not yet available — a thread entering at the
+          first byte sees either the whole old prologue or the whole new jmp.
+          On 32-bit the qword is not written by a single instruction, so this
+          store is not a reliable atomicity guarantee (see
+          MemoryManager.write_qword_atomic); install hooks at a quiescent point
+          on 32-bit Linux. Trailing padding past the jmp (unreachable once the
+          jmp is taken) goes via memmove. The 14-byte absolute jmp does not fit
+          the window, so it falls back to a plain memmove.
         """
         n = len(data)
         base = self.target_addr & ~7

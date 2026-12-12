@@ -17,7 +17,7 @@ class x64Arch:
 
     @staticmethod
     def make_absolute_call(target_addr: int) -> bytes:
-        """Register bozmayan absolute CALL.
+        """Absolute CALL that clobbers no registers.
 
         call qword ptr [rip+2]
         jmp short +8

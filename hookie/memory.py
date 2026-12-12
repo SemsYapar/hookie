@@ -105,10 +105,11 @@ class MemoryManager:
 
     @staticmethod
     def _linux_region_prot(address: int) -> int:
-        """mprotect eski korumayı döndürmez; o yüzden değiştirmeden önce bu
-        adresi içeren mapping'in mevcut iznini /proc/self/maps'ten okuyup
-        PROT_* bayraklarına çeviririz. Mapping doğrulanamazsa tahmin etmek
-        yerine hata veririz; yanlış izinle restore etmek güvenli değildir."""
+        """mprotect does not return the old protection, so before changing it
+        we read the current permission of the mapping containing this address
+        from /proc/self/maps and convert it to PROT_* flags. If the mapping
+        cannot be verified we raise instead of guessing; restoring with the
+        wrong permission is not safe."""
         try:
             with open("/proc/self/maps", "r", encoding="ascii", errors="replace") as f:
                 for line in f:
@@ -136,7 +137,7 @@ class MemoryManager:
             if not kernel32.VirtualProtect(address, size, PAGE_EXECUTE_READWRITE, ctypes.byref(old)):
                 raise OSError(ctypes.get_last_error(), "VirtualProtect failed")
             return old.value
-        # Değiştirmeden ÖNCE mevcut korumayı sakla; restore_protection geri yazar.
+        # Capture the current protection BEFORE changing it; restore_protection writes it back.
         old_prot = MemoryManager._linux_region_prot(address)
         page = MemoryManager._page_size()
         start = MemoryManager._align_down(address, page)
@@ -154,7 +155,7 @@ class MemoryManager:
             if not kernel32.VirtualProtect(address, size, old_protect, ctypes.byref(ignored)):
                 raise OSError(ctypes.get_last_error(), "VirtualProtect restore failed")
             return
-        # Linux: W^X'e saygı için sayfayı orijinal korumasına (genelde R-X) döndür.
+        # Linux: restore the page to its original protection (usually R-X) to respect W^X.
         page = MemoryManager._page_size()
         start = MemoryManager._align_down(address, page)
         end = MemoryManager._align_up(address + size, page)
@@ -358,14 +359,25 @@ class MemoryManager:
 
     @staticmethod
     def write_qword_atomic(aligned_addr: int, value: int) -> None:
-        """Single naturally-aligned 8-byte store (indivisible on x86/x64).
+        """Naturally-aligned 8-byte store.
 
-        Another core observing the location sees either the complete old qword
-        or the complete new one, never a half-written mix. This closes Scenario
-        A without suspending threads: a thread entering the function at the first
-        byte can never see a partial patch. The caller MUST pass an 8-aligned
-        address (a misaligned store can split a cache line and lose atomicity)
-        and ensure the page is writable.
+        On a 64-bit build this is a single aligned qword store: another core
+        observing the location sees either the complete old qword or the
+        complete new one, never a half-written mix, which closes Scenario A
+        (a thread entering the function at the first byte can never see a
+        partial patch) without suspending threads.
+
+        On a 32-bit build the 8-byte value cannot be placed by one machine
+        instruction through ctypes, so this is *not* guaranteed atomic there —
+        a concurrent reader could in principle observe a torn write. On 32-bit
+        Linux (no thread suspension) hooks should therefore be installed at a
+        quiescent point rather than relied on to close the entry race by this
+        store alone; on Windows the thread suspension in threads.py closes it
+        regardless of store width.
+
+        The caller MUST pass an 8-aligned address (a misaligned store can split
+        a cache line and lose atomicity even on 64-bit) and ensure the page is
+        writable.
         """
         if aligned_addr & 7:
             raise ValueError("atomic store requires an 8-byte aligned address")
